@@ -1,0 +1,4 @@
+deal_name,acquirer,target,announce_date,filing_url_or_cik,equity_value_usd,notes
+Pfizer / Seagen,Pfizer,Seagen,2023-03-13,1060736,,One-step merger. CIK is the target's.
+Bristol Myers Squibb / Mirati,Bristol Myers Squibb,Mirati Therapeutics,2023-10-08,1576263,,One-step merger with a CVR. CIK is the target's.
+Amgen / Horizon,Amgen,Horizon Therapeutics,2022-12-12,1492426,,Irish scheme of arrangement (Transaction Agreement). CIK is the target's.

@@ -1,0 +1,14 @@
+# Secrets: never commit (.env and any variant such as .env.txt)
+.env
+.env.*
+!.env.example
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Downloaded filings and generated text (re-created by run.py)
+data/raw/
+data/clean/
+output/
