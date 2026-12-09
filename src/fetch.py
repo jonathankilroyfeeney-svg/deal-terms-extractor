@@ -48,9 +48,10 @@ class FetchError(Exception):
 def get_user_agent():
     """Read the EDGAR contact header from the environment. Stop if it is missing."""
     user_agent = os.environ.get("SEC_USER_AGENT", "").strip()
-    if not user_agent:
+    # Refuse the example text from .env.example: EDGAR must get a real contact.
+    if not user_agent or "your@email.com" in user_agent or "@" not in user_agent:
         raise SystemExit(
-            "SEC_USER_AGENT is not set.\n"
+            "SEC_USER_AGENT is not set (or still holds the example text).\n"
             "EDGAR requires a name and email on every request.\n"
             "Add a line like this to the .env file in the project folder:\n"
             "  SEC_USER_AGENT=Your Name your@email.com"
