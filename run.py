@@ -1,14 +1,18 @@
 """
 run.py - run the pipeline on every deal in deals.csv.
 
-So far (Milestone 1) it does three steps for each deal:
-  1. Fetch  - download the merger agreement from EDGAR (or reuse the cached copy)
-  2. Clean  - turn it into plain text            -> data/clean/<deal>.txt
-  3. Chunk  - split it by article and section    -> data/clean/<deal>.sections.json
+Steps for each deal:
+  1. Fetch   - download the agreement from EDGAR (or reuse the cached copy)
+  2. Clean   - turn it into plain text            -> data/clean/<deal>.txt
+  3. Chunk   - split it by article and section    -> data/clean/<deal>.sections.json
+  4. Extract - ask Claude for each term, using only the relevant sections
+  5. Verify  - check each quote against the text  -> output/<deal>.json
 
 Usage:
   python run.py                 all deals
   python run.py --deal seagen   only deals whose name contains "seagen"
+  python run.py --no-ai         stop after step 3 (costs nothing)
+  python run.py --refresh-ai    ignore saved AI answers and ask again
 """
 
 import argparse
@@ -19,10 +23,14 @@ import re
 import sys
 from pathlib import Path
 
-from src import chunk, clean, fetch
+from src import chunk, clean, extract_ai, fetch, verify
 
 PROJECT_DIR = Path(__file__).resolve().parent
 CLEAN_DIR = PROJECT_DIR / "data" / "clean"
+OUTPUT_DIR = PROJECT_DIR / "output"
+
+# Fields extracted so far (Milestone 2).
+FIELDS = ["price_per_share", "target_termination_fee", "reverse_termination_fee"]
 
 
 def load_env_file(path):
@@ -34,7 +42,9 @@ def load_env_file(path):
         if not line or line.startswith("#") or "=" not in line:
             continue
         key, value = line.split("=", 1)
-        os.environ.setdefault(key.strip(), value.strip().strip('"').strip("'"))
+        value = value.strip().strip('"').strip("'")
+        if value:  # a blank line such as "ANTHROPIC_API_KEY=" means "not set"
+            os.environ.setdefault(key.strip(), value)
 
 
 def slugify(name):
@@ -42,19 +52,33 @@ def slugify(name):
     return re.sub(r"[^a-z0-9]+", "-", name.lower()).strip("-")
 
 
-def process_deal(deal):
-    """Fetch, clean and chunk one deal. Returns a summary dictionary."""
+def prepare_deal(deal):
+    """Steps 1-3. Returns (summary dictionary, full clean text)."""
     slug = slugify(deal["deal_name"])
 
     info = fetch.fetch_agreement(deal)
     text = clean.file_to_text(info["local_path"])
     result = chunk.chunk_agreement(text)
     agreement_type = chunk.detect_agreement_type(text)
+    chunks, warnings = result["chunks"], info["warnings"] + result["warnings"]
+
+    # Some filings split the deal over several EX-2.x exhibits. Add each extra
+    # exhibit to the end of the text as one more chunk, so it can be searched too.
+    for exhibit in info.get("other_exhibits", []):
+        try:
+            extra = clean.file_to_text(fetch.fetch_url(exhibit["url"]))
+        except fetch.FetchError as error:
+            warnings.append(f"Could not download {exhibit['type']}: {error}")
+            continue
+        start = len(text)
+        text += extra
+        chunks.append({"id": exhibit["type"], "kind": "other_exhibit", "heading": exhibit["description"],
+                       "article": "", "start": start, "end": len(text), "chars": len(text) - start})
 
     CLEAN_DIR.mkdir(parents=True, exist_ok=True)
     (CLEAN_DIR / f"{slug}.txt").write_text(text, encoding="utf-8")
 
-    section_map = {
+    summary = {
         "deal_name": deal["deal_name"],
         "exhibit_url": info.get("exhibit_url"),
         "exhibit_type": info.get("exhibit_type"),
@@ -64,58 +88,108 @@ def process_deal(deal):
         "other_ex2_exhibits": info.get("other_exhibits", []),
         "agreement_type": agreement_type,
         "heading_style": result["style"],
-        "warnings": info["warnings"] + result["warnings"],
-        "chunks": result["chunks"],
+        "warnings": warnings,
+        "chunks": chunks,
     }
-    (CLEAN_DIR / f"{slug}.sections.json").write_text(json.dumps(section_map, indent=2), encoding="utf-8")
-    section_map["characters"] = len(text)
-    return section_map
+    (CLEAN_DIR / f"{slug}.sections.json").write_text(json.dumps(summary, indent=2), encoding="utf-8")
+    summary["characters"] = len(text)
+    return summary, text
 
 
-def print_summary(summary):
-    """Print a short, readable report for one deal."""
+def extract_deal(deal, summary, text, refresh):
+    """Steps 4-5. Returns the per-deal result that is saved to output/<deal>.json."""
+    fields = {}
+    for field in FIELDS:
+        try:
+            answer = extract_ai.extract_field(deal, summary["agreement_type"], field, text,
+                                              summary["chunks"], refresh=refresh)
+        except extract_ai.ExtractionError as error:
+            # Record the failure honestly instead of leaving the field out.
+            answer = {"status": "uncertain", "value": None, "currency": None, "quote": "", "section": "",
+                      "explanation": f"Extraction failed: {error}", "sections_sent": [],
+                      "served_model": None, "cost_usd": 0.0, "error": str(error)}
+        fields[field] = verify.verify_field(answer, text, summary["chunks"])
+
+    result = {
+        "deal_name": deal["deal_name"],
+        "exhibit_url": summary["exhibit_url"],
+        "agreement_type": summary["agreement_type"],
+        "model_requested": extract_ai.MODEL,
+        "fields": fields,
+    }
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    (OUTPUT_DIR / f"{slugify(deal['deal_name'])}.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+    return result
+
+
+def print_prepare_summary(summary):
     chunks = summary["chunks"]
-    sections = [c for c in chunks if c["kind"] == "section"]
-    articles = [c for c in chunks if c["kind"] == "article"]
-    annexes = [c for c in chunks if c["kind"] == "annex"]
-
+    counts = {kind: sum(1 for c in chunks if c["kind"] == kind) for kind in ("article", "section", "annex", "other_exhibit")}
     print(f"  Source:    {summary['exhibit_type']} from {summary['filing_form'] or 'direct link'}"
           f" filed {summary['filing_date'] or 'n/a'} by {summary['edgar_company_name'] or 'n/a'}")
-    print(f"  URL:       {summary['exhibit_url']}")
     print(f"  Size:      {summary['characters']:,} characters of clean text")
-    print(f"  Type:      {summary['agreement_type']['template']} (heading style: {summary['heading_style']})")
+    print(f"  Type:      {summary['agreement_type']['template']}")
     for note in summary["agreement_type"]["notes"]:
         print(f"             - {note}")
-    print(f"  Map:       {len(articles)} articles, {len(sections)} sections, {len(annexes)} annexes/exhibits")
+    print(f"  Map:       {counts['article']} top-level, {counts['section']} sections, "
+          f"{counts['annex']} annexes, {counts['other_exhibit']} extra exhibits")
     for warning in summary["warnings"]:
         print(f"  WARNING:   {warning}")
+
+
+def print_extract_summary(result):
+    for name, field in result["fields"].items():
+        value = "-" if field["value"] is None else f"{field['value']:,.2f} {field['currency'] or ''}".strip()
+        checks = field["verification"]
+        print(f"  {name:<24} {field['status']:<10} {value:<22} {field['section'] or '-':<14} quote: {checks['quote_match']}")
+        for problem in checks["problems"]:
+            print(f"  {'':<24} ! {problem}")
+        if checks["section_matches"] is False:
+            print(f"  {'':<24} ! Quote is actually in {checks['quote_found_in']}, not the section cited")
 
 
 def main():
     # Windows consoles can choke on curly quotes; print them safely.
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
 
-    parser = argparse.ArgumentParser(description="Fetch, clean and chunk the deals in deals.csv")
+    parser = argparse.ArgumentParser(description="Fetch, clean, chunk and extract the deals in deals.csv")
     parser.add_argument("--deal", help="only run deals whose name contains this text")
+    parser.add_argument("--no-ai", action="store_true", help="skip the AI extraction step")
+    parser.add_argument("--refresh-ai", action="store_true", help="ignore saved AI answers and ask again")
     args = parser.parse_args()
 
     load_env_file(PROJECT_DIR / ".env")
+    use_ai = not args.no_ai
+    if use_ai and not os.environ.get("ANTHROPIC_API_KEY"):
+        print("ANTHROPIC_API_KEY is not set in .env, so the AI extraction step is skipped.")
+        use_ai = False
 
     with open(PROJECT_DIR / "deals.csv", newline="", encoding="utf-8-sig") as handle:
         deals = list(csv.DictReader(handle))
     if args.deal:
         deals = [d for d in deals if args.deal.lower() in d["deal_name"].lower()]
 
-    failures = 0
+    failures, total_cost, calls = 0, 0.0, 0
     for deal in deals:
         print(f"\n{deal['deal_name']}")
         try:
-            print_summary(process_deal(deal))
+            summary, text = prepare_deal(deal)
         except fetch.FetchError as error:
             failures += 1
             print(f"  FAILED:    {error}")
+            continue
+        print_prepare_summary(summary)
 
-    print(f"\nDone: {len(deals) - failures} of {len(deals)} deal(s) processed. Output is in {CLEAN_DIR}")
+        if use_ai:
+            result = extract_deal(deal, summary, text, args.refresh_ai)
+            print_extract_summary(result)
+            for field in result["fields"].values():
+                total_cost += field.get("cost_usd") or 0.0
+                calls += 0 if field.get("from_cache", True) else 1
+
+    print(f"\nDone: {len(deals) - failures} of {len(deals)} deal(s) processed.")
+    if use_ai:
+        print(f"AI calls this run: {calls} new, cost about ${total_cost:.4f}. Log: {extract_ai.USAGE_LOG}")
 
 
 if __name__ == "__main__":
