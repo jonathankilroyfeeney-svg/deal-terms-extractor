@@ -97,7 +97,9 @@ def verify_field(field, text, chunks):
             if original_position is not None:
                 checks["quote_found_in"] = chunk_containing(original_position, chunks)
                 cited = (field.get("section") or "").strip()
-                checks["section_matches"] = (checks["quote_found_in"] == cited)
+                # "Section 2.1(c)" is a correct citation of something in chunk "Section 2.1".
+                found_in = checks["quote_found_in"] or ""
+                checks["section_matches"] = bool(found_in) and (cited == found_in or cited.startswith(found_in + "("))
 
     value = field.get("value")
     if isinstance(value, (int, float)) and quote:

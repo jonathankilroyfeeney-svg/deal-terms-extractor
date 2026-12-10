@@ -20,6 +20,8 @@ FIELD_KEYWORDS = {
     "target_termination_fee": [
         r"termination fee", r"break[- ]?up fee", r"expenses? reimbursement",
         r"reimbursement (?:payment|amount)", r"termination payment",
+        # Irish deals cap the reimbursement; the cap is a defined term.
+        r"[\"“]cap[\"”]\s+means",
     ],
     "reverse_termination_fee": [
         r"reverse termination fee", r"parent termination fee", r"regulatory termination fee",
@@ -31,6 +33,8 @@ FIELD_KEYWORDS = {
         r"merger consideration", r"offer price", r"per share", r"scheme consideration",
         r"cash consideration", r"in cash,? without interest", r"exchange ratio",
         r"contingent value right",
+        # The price is sometimes only in a definition: "Consideration" means US$116.50 in cash per each Company Share.
+        r"consideration[\"”]?\s+means", r"in cash per",
     ],
 }
 
