@@ -120,17 +120,23 @@ def extract_deal(deal, summary, text, refresh, use_ai):
                 checked["topic"] = topic_name
                 fields[name] = checked
 
+    output_file = OUTPUT_DIR / f"{slugify(deal['deal_name'])}.json"
+    if not use_ai and output_file.exists():
+        # A --no-ai run must not wipe AI answers saved by an earlier run: keep them.
+        earlier = json.loads(output_file.read_text(encoding="utf-8"))
+        fields, topics = earlier.get("fields", {}), earlier.get("topics", {})
+
     result = {
         "deal_name": deal["deal_name"],
         "exhibit_url": summary["exhibit_url"],
         "agreement_type": summary["agreement_type"],
-        "model_requested": extract_ai.MODEL if use_ai else None,
+        "model_requested": extract_ai.MODEL if fields else None,
         "topics": topics,                                        # what was sent, by whom answered, cost
         "fields": fields,                                        # the AI's answers, after checking
         "regex_baseline": extract_regex.extract_all(text, chunks),  # the rules-only answers
     }
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-    (OUTPUT_DIR / f"{slugify(deal['deal_name'])}.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
+    output_file.write_text(json.dumps(result, indent=2), encoding="utf-8")
     return result
 
 
