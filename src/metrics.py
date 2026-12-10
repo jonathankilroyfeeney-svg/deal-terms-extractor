@@ -67,6 +67,12 @@ def deal_metrics(deal_row, result):
     if equity is None:
         notes.append("equity_value_usd is blank in deals.csv, so fee percentages are not calculated")
 
+    # Optional deals.csv column: if the figure typed in is not a true equity value
+    # (for example an enterprise value), say what it is, and it is labelled everywhere.
+    basis = (deal_row.get("equity_value_basis") or "").strip()
+    if equity is not None and basis:
+        notes.append(f"fee percentages use {basis}, not equity value")
+
     target_fee = found_value(fields, "target_termination_fee_usd")
     reverse_fee = found_value(fields, "reverse_termination_fee_usd")
     for label, name, value in (("target termination fee", "target_termination_fee_usd", target_fee),
@@ -89,6 +95,7 @@ def deal_metrics(deal_row, result):
         "deal_name": deal_row["deal_name"],
         "deal_structure": found_value(fields, "deal_structure"),
         "equity_value_usd": equity,
+        "equity_value_basis": basis,
         "target_termination_fee_usd": target_fee,
         "target_fee_pct_equity": percent_of(target_fee, equity),
         "reverse_termination_fee_usd": reverse_fee,

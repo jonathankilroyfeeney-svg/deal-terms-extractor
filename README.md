@@ -97,6 +97,9 @@ Two things to know:
 - **Equity value is not in the agreement.** Type it into `deals.csv`
   (`equity_value_usd`, plain digits) from the press release or proxy statement.
   Until you do, the fee percentages are blank and the fee chart is skipped.
+- If the only figure you can find is not a true equity value (for example an
+  enterprise value), write what it is in the `equity_value_basis` column. The
+  chart and the metric notes then label that deal.
 - A metric is only calculated from values marked `found`. If an input is
   `uncertain` or `not_found`, the metric is left blank and the notes say why.
 

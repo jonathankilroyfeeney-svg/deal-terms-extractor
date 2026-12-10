@@ -258,7 +258,7 @@ def chart_fee_percent(all_metrics):
     if not rows:
         return None
     figure, axes = new_chart("Termination fees as a share of equity value",
-                             f"Per cent of equity value. {len(rows)} deal(s); equity values entered by hand in deals.csv.",
+                             f"Per cent of equity value unless marked. {len(rows)} deal(s); values from deal announcements, typed into deals.csv.",
                              len(rows) * 1.6)
     longest = max([m[key] or 0 for m in rows for key in ("target_fee_pct_equity", "reverse_fee_pct_equity")] + [1])
     for index, m in enumerate(rows):
@@ -271,7 +271,9 @@ def chart_fee_percent(all_metrics):
             axes.barh(index + offset, value, height=0.32, color=colour)
             axes.text(value + longest * 0.01, index + offset, f"{value:.1f}%", va="center", fontsize=8.5, color=INK)
     axes.set_yticks(range(len(rows)))
-    axes.set_yticklabels([m["deal_name"] for m in rows], color=INK)
+    # A deal whose figure is not a true equity value says so under its name.
+    axes.set_yticklabels([m["deal_name"] + (f"\n(% of {m['equity_value_basis']})" if m["equity_value_basis"] else "")
+                          for m in rows], color=INK)
     axes.set_xlim(0, longest * 1.15)
     axes.xaxis.set_major_formatter(lambda value, _: f"{value:g}%")
     handles = [plt.Rectangle((0, 0), 1, 1, color=BLUE), plt.Rectangle((0, 0), 1, 1, color=ORANGE)]
