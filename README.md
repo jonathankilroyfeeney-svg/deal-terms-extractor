@@ -11,8 +11,29 @@ automated extraction works and where it fails.
 AI extraction with quote checking for all 23 fields; a rules-only baseline for
 the four numeric / date fields; `evaluate.py` to score both against the gold
 set; and `report.py` for the metrics, the Excel workbook and the charts.
-The accuracy of the tool is only known once `data/gold.csv` has been filled in
-by hand and `evaluate.py` has been run.
+
+## Results so far, and how far to trust them
+
+On the five deals in `deals.csv`, the AI extraction matched the hand-checked
+gold set on 75 of 75 scored answers, and the rules-only baseline on 20 of 20.
+
+This is **not a blind test**, and the figure should not be read as the tool's
+accuracy on agreements it has never seen:
+
+- The tool was built and adjusted on these same five deals.
+- For four of the five deals the gold-set passages were located by the AI
+  assistant in the full agreement text, then read off; only for Pfizer / Seagen
+  were they located by hand. The `notes` column of `data/gold.csv` records the
+  method for each deal.
+- Three of the answers on the clinical / regulatory MAE carve-out were given
+  after the relevant exception had been quoted to the person answering. Those
+  cells are marked in the notes as not independent.
+- List and free-text fields (fee triggers, MAE carve-out lists, closing
+  conditions, extensions, forum, CVR milestones) are not yet in the gold set,
+  so they are not scored.
+
+A fair accuracy figure needs new deals, with the gold answers filled in before
+the tool is run on them.
 
 ## Setup
 
@@ -151,4 +172,9 @@ clause; only the hand-checked gold set can show that.
 - Extra EX-2.x exhibits are added to the end of the text as one unsplit piece.
 - The rules in the baseline were written after looking at the first three
   agreements, so its results on those three are not a blind test.
-- Tested on three agreements only.
+- Tested on five agreements only, all of which were used while building the tool.
+
+## Licence
+
+MIT. See `LICENSE`. The merger agreements themselves are public SEC filings and
+are not included in this repository; the tool downloads them from EDGAR.
