@@ -1,5 +1,5 @@
 deal_name,acquirer,merger_sub,target,deal_structure,price_per_share_usd,consideration_form,cvr_present,cvr_milestone_summary,target_termination_fee_usd,target_termination_fee_triggers,reverse_termination_fee_usd,reverse_termination_fee_triggers,mae_summary,mae_carveouts,mae_clinical_regulatory_carveout,closing_conditions,signing_date,outside_date,outside_date_extensions,governing_law,forum,go_shop_or_no_shop,fiduciary_out,notes
-Pfizer / Seagen,Pfizer Inc.,"Aris Merger Sub, Inc.",Seagen Inc.,one_step_merger,229.00,cash,no,,1646000000,,2224000000,,,,,,2023-03-12,2024-03-12,,Delaware,,no_shop,yes,Passages located by Jonathan in the agreement (screenshots and pasted text 2026-12-10); values read off them by Claude. Blank cells were not answered.
+Pfizer / Seagen,Pfizer Inc.,"Aris Merger Sub, Inc.",Seagen Inc.,one_step_merger,229.00,cash,no,,1646000000,,2224000000,,,,,,2023-03-12,2024-03-12,,Delaware,,no_shop,yes,"Passages located by Jonathan in the agreement (screenshots and pasted text 2026-12-10); values read off them by Claude. Blank cells were not answered. MAE exception (xi) refers to Section 1.1(b) of the Company Disclosure Letter, which is not public: its content is unknown."
 Bristol Myers Squibb / Mirati,,,,,,,,,,,,,,,,,,,,,,,,
 Amgen / Horizon,,,,,,,,,,,,,,,,,,,,,,,,
 Eli Lilly / Morphic,,,,,,,,,,,,,,,,,,,,,,,,
