@@ -1,6 +1,6 @@
 deal_name,acquirer,target,announce_date,filing_url_or_cik,equity_value_usd,notes
-Pfizer / Seagen,Pfizer,Seagen,2023-03-13,1060736,,One-step merger. CIK is the target's.
-Bristol Myers Squibb / Mirati,Bristol Myers Squibb,Mirati Therapeutics,2023-10-08,1576263,,One-step merger with a CVR. CIK is the target's.
-Amgen / Horizon,Amgen,Horizon Therapeutics,2022-12-12,1492426,,Irish scheme of arrangement (Transaction Agreement). CIK is the target's.
-Eli Lilly / Morphic,Eli Lilly,Morphic Holding,2024-07-08,1679363,,Tender offer followed by merger; cash only. CIK is the target's.
-AstraZeneca / Icosavax,AstraZeneca,Icosavax,2023-12-12,1786255,,Tender offer followed by merger; cash plus CVR. CIK is the target's.
+Pfizer / Seagen,Pfizer,Seagen,2023-03-13,1060736,,One-step merger. CIK is the target's. Equity value left blank: the press release gives only an ENTERPRISE value ($43 billion).
+Bristol Myers Squibb / Mirati,Bristol Myers Squibb,Mirati Therapeutics,2023-10-08,1576263,4800000000,One-step merger with a CVR. CIK is the target's. Equity value: press release "total equity value of $4.8 billion" (upfront cash only; excludes the CVR).
+Amgen / Horizon,Amgen,Horizon Therapeutics,2022-12-12,1492426,27800000000,Irish scheme of arrangement (Transaction Agreement). CIK is the target's. Equity value: announcement "approximately $27.8 billion on a fully diluted basis".
+Eli Lilly / Morphic,Eli Lilly,Morphic Holding,2024-07-08,1679363,3200000000,Tender offer followed by merger; cash only. CIK is the target's. Equity value: press release "an aggregate of approximately $3.2 billion".
+AstraZeneca / Icosavax,AstraZeneca,Icosavax,2023-12-12,1786255,838000000,Tender offer followed by merger; cash plus CVR. CIK is the target's. Equity value: press release "approximately $838 million" (upfront cash only; excludes the CVR).
