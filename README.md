@@ -7,10 +7,10 @@ extraction is against a hand-checked set.
 This is a research tool, not legal advice. Its purpose is to show honestly where
 automated extraction works and where it fails.
 
-**Status: Milestone 2 of 5** - fetching, cleaning and splitting agreements works,
-and AI extraction with quote checking is built for three fields (price per share,
-target termination fee, reverse termination fee). The regex baseline, the other
-fields, evaluation and metrics are not built yet.
+**Status: Milestone 3 of 5** - fetching, cleaning and splitting agreements works;
+AI extraction with quote checking covers all 23 fields; and a rules-only baseline
+covers the four numeric / date fields. Evaluation against the gold set, derived
+metrics and the Excel output are not built yet.
 
 ## Setup
 
@@ -43,7 +43,8 @@ For each deal this writes:
 - `data/clean/<deal>.sections.json` - the section map: every article, section
   and annex, with where it starts and ends in the text, plus any warnings
 - `output/<deal>.json` - each extracted field with its value, supporting quote,
-  section, status and the result of the quote checks
+  section, status and the result of the quote checks; plus the rules-only
+  baseline's answers under `regex_baseline`
 - `output/api_usage_log.csv` - tokens and cost of every AI call
 
 ## How an answer gets its status
@@ -53,7 +54,9 @@ Each field ends up as `found`, `not_found` or `uncertain`.
 1. The AI answers using only the sections sent to it, and must give a verbatim quote.
 2. Plain code then checks the answer. A `found` answer is downgraded to
    `uncertain` if the quote is not in the agreement, or if the answer is a number
-   that does not appear in the quote.
+   or date that does not appear in the quote.
+3. One exception: a "no" that rests on something being absent (for example "no
+   CVR") has nothing to quote. It is accepted and marked `absence_answer`.
 
 These checks prove a quote is real. They cannot prove the AI chose the right
 clause; only the hand-checked gold set can show that.
@@ -68,8 +71,10 @@ clause; only the hand-checked gold set can show that.
 | `src/fetch.py` | Downloads the agreement from EDGAR. If only a CIK is given, it looks through the company's filings around the announcement date for an Exhibit 2.1. Every download is cached in `data/raw/` so nothing is fetched twice, and requests are spaced out to respect EDGAR's rate limit. |
 | `src/clean.py` | Strips the HTML and puts each paragraph on its own line. Removes page numbers and repeated "Table of Contents" headers, but otherwise leaves the wording untouched so quotes can be checked against it later. |
 | `src/chunk.py` | Splits the text by article and section, skipping the table of contents, and keeps annexes and exhibits as separate pieces. Also flags documents that are not a standard US merger agreement (for example an Irish scheme of arrangement) and warns when the section numbering has gaps. |
-| `src/locate.py` | For each field, searches the section map for tell-tale phrases and picks the sections worth sending to the AI. Long sections are cut down to the paragraphs that mention the term. |
-| `src/extract_ai.py` | Sends those sections to Claude with one precise question per field and requires the answer in a fixed shape. Saves every answer so a repeat run costs nothing, and logs token use and cost. |
+| `src/fields.py` | The codebook: every field the tool extracts, grouped into ten topics, with the search phrases and the exact question for each. Change what is extracted here. |
+| `src/locate.py` | For each topic, searches the section map for that topic's phrases and picks the sections worth sending to the AI. Long sections are cut down to the paragraphs that mention the term. |
+| `src/extract_ai.py` | Sends those sections to Claude with one question per topic and requires the answer in a fixed shape. Saves every answer so a repeat run costs nothing, and logs token use and cost. |
+| `src/extract_regex.py` | The rules-only baseline. No AI: it finds a defined term such as "Termination Fee" or "Outside Date" and takes the nearest dollar amount or date. Covers price per share, both termination fees and the outside date. |
 | `src/verify.py` | Checks each quote against the agreement text without using AI, and downgrades answers that fail. |
 | `.env.example` | Template for the private settings file `.env`. |
 
@@ -84,4 +89,6 @@ clause; only the hand-checked gold set can show that.
 - If the main model declines a request, a fallback model may answer. The model
   that answered is recorded with each field.
 - Extra EX-2.x exhibits are added to the end of the text as one unsplit piece.
+- The rules in the baseline were written after looking at the first three
+  agreements, so its results on those three are not a blind test.
 - Tested on three agreements only.

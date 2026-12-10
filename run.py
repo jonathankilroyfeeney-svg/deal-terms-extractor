@@ -6,7 +6,8 @@ Steps for each deal:
   2. Clean   - turn it into plain text            -> data/clean/<deal>.txt
   3. Chunk   - split it by article and section    -> data/clean/<deal>.sections.json
   4. Extract - ask Claude for each term, using only the relevant sections
-  5. Verify  - check each quote against the text  -> output/<deal>.json
+  5. Verify  - check each quote against the text
+  6. Baseline - run the rules-only extractor      -> output/<deal>.json
 
 Usage:
   python run.py                 all deals
@@ -23,14 +24,12 @@ import re
 import sys
 from pathlib import Path
 
-from src import chunk, clean, extract_ai, fetch, verify
+from src import chunk, clean, extract_ai, extract_regex, fetch, verify
+from src.fields import TOPICS
 
 PROJECT_DIR = Path(__file__).resolve().parent
 CLEAN_DIR = PROJECT_DIR / "data" / "clean"
 OUTPUT_DIR = PROJECT_DIR / "output"
-
-# Fields extracted so far (Milestone 2).
-FIELDS = ["price_per_share", "target_termination_fee", "reverse_termination_fee"]
 
 
 def load_env_file(path):
@@ -72,7 +71,10 @@ def prepare_deal(deal):
             continue
         start = len(text)
         text += extra
-        chunks.append({"id": exhibit["type"], "kind": "other_exhibit", "heading": exhibit["description"],
+        # EDGAR's description is often just "EX-2.2", so use the exhibit's own title lines as the heading.
+        title_lines = [line for line in extra.split("\n")[:6] if line and not line.upper().startswith(("EX-", "EXHIBIT"))]
+        heading = " ".join(title_lines[:2])[:120] or exhibit["description"]
+        chunks.append({"id": exhibit["type"], "kind": "other_exhibit", "heading": heading,
                        "article": "", "start": start, "end": len(text), "chars": len(text) - start})
 
     CLEAN_DIR.mkdir(parents=True, exist_ok=True)
@@ -96,30 +98,51 @@ def prepare_deal(deal):
     return summary, text
 
 
-def extract_deal(deal, summary, text, refresh):
-    """Steps 4-5. Returns the per-deal result that is saved to output/<deal>.json."""
-    fields = {}
-    for field in FIELDS:
-        try:
-            answer = extract_ai.extract_field(deal, summary["agreement_type"], field, text,
-                                              summary["chunks"], refresh=refresh)
-        except extract_ai.ExtractionError as error:
-            # Record the failure honestly instead of leaving the field out.
-            answer = {"status": "uncertain", "value": None, "currency": None, "quote": "", "section": "",
-                      "explanation": f"Extraction failed: {error}", "sections_sent": [],
-                      "served_model": None, "cost_usd": 0.0, "error": str(error)}
-        fields[field] = verify.verify_field(answer, text, summary["chunks"])
+def extract_deal(deal, summary, text, refresh, use_ai):
+    """Steps 4-6. Returns the per-deal result that is saved to output/<deal>.json."""
+    chunks = summary["chunks"]
+    fields, topics = {}, {}
+
+    if use_ai:
+        for topic_name, topic in TOPICS.items():
+            try:
+                answers, info = extract_ai.extract_topic(deal, summary["agreement_type"], topic_name,
+                                                         text, chunks, refresh=refresh)
+            except extract_ai.ExtractionError as error:
+                # Record the failure honestly instead of leaving the fields out.
+                answers = {name: extract_ai.empty_answer(spec, "uncertain", f"Extraction failed: {error}")
+                           for name, spec in topic["fields"].items()}
+                info = {"sections_sent": [], "served_model": None, "cost_usd": 0.0, "from_cache": True,
+                        "error": str(error)}
+            topics[topic_name] = info
+            for name, spec in topic["fields"].items():
+                checked = verify.verify_field(answers[name], text, chunks, kind=spec["kind"])
+                checked["topic"] = topic_name
+                fields[name] = checked
 
     result = {
         "deal_name": deal["deal_name"],
         "exhibit_url": summary["exhibit_url"],
         "agreement_type": summary["agreement_type"],
-        "model_requested": extract_ai.MODEL,
-        "fields": fields,
+        "model_requested": extract_ai.MODEL if use_ai else None,
+        "topics": topics,                                        # what was sent, by whom answered, cost
+        "fields": fields,                                        # the AI's answers, after checking
+        "regex_baseline": extract_regex.extract_all(text, chunks),  # the rules-only answers
     }
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     (OUTPUT_DIR / f"{slugify(deal['deal_name'])}.json").write_text(json.dumps(result, indent=2), encoding="utf-8")
     return result
+
+
+def show_value(value):
+    """A short, readable version of any kind of value for the console."""
+    if value is None or value == []:
+        return "-"
+    if isinstance(value, list):
+        return f"{len(value)} items: " + "; ".join(value)
+    if isinstance(value, (int, float)):
+        return f"{value:,.2f}"
+    return str(value)
 
 
 def print_prepare_summary(summary):
@@ -139,13 +162,17 @@ def print_prepare_summary(summary):
 
 def print_extract_summary(result):
     for name, field in result["fields"].items():
-        value = "-" if field["value"] is None else f"{field['value']:,.2f} {field['currency'] or ''}".strip()
         checks = field["verification"]
-        print(f"  {name:<24} {field['status']:<10} {value:<22} {field['section'] or '-':<14} quote: {checks['quote_match']}")
+        print(f"  {name:<34} {field['status']:<10} {field['section'] or '-':<15} {checks['quote_match']:<14} {show_value(field['value'])[:90]}")
         for problem in checks["problems"]:
-            print(f"  {'':<24} ! {problem}")
+            print(f"  {'':<34} ! {problem}")
         if checks["section_matches"] is False:
-            print(f"  {'':<24} ! Quote is actually in {checks['quote_found_in']}, not the section cited")
+            print(f"  {'':<34} ! Quote is actually in {checks['quote_found_in']}, not the section cited")
+    print("  Rules-only baseline:")
+    for name, answer in result["regex_baseline"].items():
+        ai_value = result["fields"].get(name, {}).get("value")
+        agrees = "" if not result["fields"] else ("  (same as AI)" if answer["value"] == ai_value else "  (DIFFERS from AI)")
+        print(f"  {name:<34} {answer['status']:<10} {answer['section'] or '-':<15} {show_value(answer['value'])}{agrees}")
 
 
 def main():
@@ -180,12 +207,11 @@ def main():
             continue
         print_prepare_summary(summary)
 
-        if use_ai:
-            result = extract_deal(deal, summary, text, args.refresh_ai)
-            print_extract_summary(result)
-            for field in result["fields"].values():
-                total_cost += field.get("cost_usd") or 0.0
-                calls += 0 if field.get("from_cache", True) else 1
+        result = extract_deal(deal, summary, text, args.refresh_ai, use_ai)
+        print_extract_summary(result)
+        for info in result["topics"].values():
+            total_cost += info.get("cost_usd") or 0.0
+            calls += 0 if info.get("from_cache", True) else 1
 
     print(f"\nDone: {len(deals) - failures} of {len(deals)} deal(s) processed.")
     if use_ai:
