@@ -7,10 +7,12 @@ extraction is against a hand-checked set.
 This is a research tool, not legal advice. Its purpose is to show honestly where
 automated extraction works and where it fails.
 
-**Status: Milestone 4 of 5** - fetching, cleaning and splitting agreements works;
-AI extraction with quote checking covers all 23 fields; a rules-only baseline
-covers the four numeric / date fields; and `evaluate.py` scores both against the
-gold set. Derived metrics, the Excel output and charts are not built yet.
+**Status: all 5 milestones built.** Fetching, cleaning and splitting agreements;
+AI extraction with quote checking for all 23 fields; a rules-only baseline for
+the four numeric / date fields; `evaluate.py` to score both against the gold
+set; and `report.py` for the metrics, the Excel workbook and the charts.
+The accuracy of the tool is only known once `data/gold.csv` has been filled in
+by hand and `evaluate.py` has been run.
 
 ## Setup
 
@@ -71,6 +73,33 @@ fairly by a program: the report shows them side by side, and you record your
 verdict in `data/review.csv` (`deal_name,field,source,verdict`, where verdict is
 `correct` or `wrong` and source is `ai`), then run `evaluate.py` again.
 
+## Report: table, workbook and charts
+
+```
+.venv\Scripts\python report.py
+```
+
+Free to run (no AI calls). It writes:
+
+- `output/deals_extracted.csv` - one row per deal: every value, its status, the metrics
+- `output/deals_extracted.xlsx` - five sheets: **Terms** (fields down, deals across;
+  yellow = uncertain, grey = not found), **Metrics**, **Evidence** (the quote,
+  section and reasoning behind every value), **Rules vs AI**, and **Read me**
+- `output/charts/` - deal structures, days from signing to outside date, and
+  termination fees as a share of equity value
+
+The metrics are: target and reverse termination fee as a % of equity value,
+days from signing to the first outside date, the number of MAE carve-outs, and
+whether there is a clinical / regulatory carve-out.
+
+Two things to know:
+
+- **Equity value is not in the agreement.** Type it into `deals.csv`
+  (`equity_value_usd`, plain digits) from the press release or proxy statement.
+  Until you do, the fee percentages are blank and the fee chart is skipped.
+- A metric is only calculated from values marked `found`. If an input is
+  `uncertain` or `not_found`, the metric is left blank and the notes say why.
+
 ## How an answer gets its status
 
 Each field ends up as `found`, `not_found` or `uncertain`.
@@ -100,6 +129,8 @@ clause; only the hand-checked gold set can show that.
 | `src/extract_ai.py` | Sends those sections to Claude with one question per topic and requires the answer in a fixed shape. Saves every answer so a repeat run costs nothing, and logs token use and cost. |
 | `src/extract_regex.py` | The rules-only baseline. No AI: it finds a defined term such as "Termination Fee" or "Outside Date" and takes the nearest dollar amount or date. Covers price per share, both termination fees and the outside date. |
 | `src/verify.py` | Checks each quote against the agreement text without using AI, and downgrades answers that fail. |
+| `src/metrics.py` | Works out the derived numbers (fee percentages, days to outside date, carve-out counts) from the extracted terms. |
+| `report.py` | Writes the CSV table, the formatted Excel workbook and the charts. |
 | `evaluate.py` | Compares the tool's answers with `data/gold.csv` and writes `output/eval_report.md`. |
 | `data/review.csv` | Optional. Your verdicts on list and free-text answers that a program cannot score. |
 | `.env.example` | Template for the private settings file `.env`. |
