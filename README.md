@@ -35,6 +35,17 @@ accuracy on agreements it has never seen:
 A fair accuracy figure needs new deals, with the gold answers filled in before
 the tool is run on them.
 
+### Example output
+
+One of the charts `report.py` produces from the extracted terms:
+
+![Bar chart of target and reverse termination fees as a percentage of equity value for the five deals](docs/termination_fee_pct.png)
+
+The fees come from the agreements. The equity values are typed in by hand from
+deal announcements; the Pfizer / Seagen figure is an enterprise value and is
+labelled as such. Amgen / Horizon has no fixed target fee (an expense
+reimbursement capped at 1% instead) and Eli Lilly / Morphic has no reverse fee.
+
 ## Setup
 
 1. Install Python 3.11 or newer.
