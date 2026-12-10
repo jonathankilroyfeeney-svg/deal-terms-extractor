@@ -61,6 +61,17 @@ def as_cell(value):
     return value
 
 
+def safe_text(value):
+    """
+    Text that starts with = + - or @ is run as a FORMULA by Excel. Quotes come from
+    documents we did not write, so put an apostrophe in front to keep them plain text.
+    Numbers are left alone.
+    """
+    if isinstance(value, str) and value[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        return "'" + value
+    return value
+
+
 def load_results():
     """Returns a list of (deals.csv row, output json, metrics) for every deal that has output."""
     with open(PROJECT_DIR / "deals.csv", newline="", encoding="utf-8-sig") as handle:
@@ -97,7 +108,7 @@ def write_csv(loaded, field_names):
                 field = result["fields"].get(name, {})
                 row += [as_cell(field.get("value")), field.get("status", "")]
             row += [as_cell(metrics[column]) for column in METRIC_COLUMNS] + [metrics["notes"]]
-            writer.writerow(row)
+            writer.writerow([safe_text(cell) for cell in row])
     return path
 
 
@@ -201,6 +212,13 @@ def write_excel(loaded, fields):
         notes.append(line)
     notes["A1"].font = Font(bold=True, size=13)
     notes.column_dimensions["A"].width = 120
+
+    # Last step: make sure no cell in any sheet can be read by Excel as a formula.
+    for sheet in book:
+        for row in sheet.iter_rows():
+            for cell in row:
+                if safe_text(cell.value) != cell.value:
+                    cell.value = safe_text(cell.value)
 
     path = OUTPUT_DIR / "deals_extracted.xlsx"
     book.save(path)
