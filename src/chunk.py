@@ -25,8 +25,9 @@ import re
 TOP_RE = re.compile(r"^(ARTICLE|Article|SECTION|Section)\s+([IVXLC]+|\d{1,2})(?!\.?\d)\b[\s.:\-–—]*(.*)$")
 # A real heading is followed by a capitalised title (or nothing). A paragraph that
 # merely starts with a cross-reference ("Section 9.2 shall survive ...") is not.
-SECTION_RE = re.compile(r"^(?:SECTION|Section)\s+(\d{1,2})\.(\d{1,2})\.?(?:\s+([A-Z\[“\"].*))?$")
-BARE_SECTION_RE = re.compile(r"^(\d{1,2})\.(\d{1,2})\.?\s+([A-Z].*)$")
+SECTION_RE = re.compile(r"^(?:SECTION|Section)\s+(\d{1,2})\.(\d{1,2})\.?(?:\s+([A-Z0-9\[“\"].*))?$")
+# The title may also start with a digit, as in "7.13 14d-10 Matters."
+BARE_SECTION_RE = re.compile(r"^(\d{1,2})\.(\d{1,2})\.?\s+([A-Z0-9].*)$")
 CLAUSE_RE = re.compile(r"^(\d{1,2})\.\s+([A-Z][A-Z0-9 ,;:&'’()/\-]{3,})$")
 ANNEX_RE = re.compile(r"^(EXHIBIT|ANNEX|SCHEDULE|APPENDIX|Exhibit|Annex|Schedule|Appendix)\s+([A-Z]{1,2}|\d{1,2}|[IVX]{1,5})\b(.{0,90})$")
 SIGNATURE_RE = re.compile(r"IN WITNESS W?HEREOF", re.IGNORECASE)

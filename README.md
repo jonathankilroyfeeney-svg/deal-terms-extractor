@@ -7,10 +7,10 @@ extraction is against a hand-checked set.
 This is a research tool, not legal advice. Its purpose is to show honestly where
 automated extraction works and where it fails.
 
-**Status: Milestone 3 of 5** - fetching, cleaning and splitting agreements works;
-AI extraction with quote checking covers all 23 fields; and a rules-only baseline
-covers the four numeric / date fields. Evaluation against the gold set, derived
-metrics and the Excel output are not built yet.
+**Status: Milestone 4 of 5** - fetching, cleaning and splitting agreements works;
+AI extraction with quote checking covers all 23 fields; a rules-only baseline
+covers the four numeric / date fields; and `evaluate.py` scores both against the
+gold set. Derived metrics, the Excel output and charts are not built yet.
 
 ## Setup
 
@@ -47,6 +47,30 @@ For each deal this writes:
   baseline's answers under `regex_baseline`
 - `output/api_usage_log.csv` - tokens and cost of every AI call
 
+## Evaluate
+
+```
+.venv\Scripts\python evaluate.py
+```
+
+This compares `output/<deal>.json` with `data/gold.csv` and writes
+`output/eval_report.md`: counts of correct answers per field for the AI and for
+the rules-only baseline, then every mismatch with the quote and reasoning the
+tool used.
+
+Filling in `data/gold.csv`:
+
+- Leave a cell blank if you have not answered it; write `not_found` if the
+  agreement does not contain the term.
+- Numbers as plain digits, dates as `YYYY-MM-DD`, lists separated by semicolons.
+- Fill it in before looking at the tool's output, so your answers are independent.
+
+Numbers, dates, fixed options and party names are scored automatically. Lists
+and free text (carve-outs, conditions, triggers, summaries) cannot be scored
+fairly by a program: the report shows them side by side, and you record your
+verdict in `data/review.csv` (`deal_name,field,source,verdict`, where verdict is
+`correct` or `wrong` and source is `ai`), then run `evaluate.py` again.
+
 ## How an answer gets its status
 
 Each field ends up as `found`, `not_found` or `uncertain`.
@@ -76,6 +100,8 @@ clause; only the hand-checked gold set can show that.
 | `src/extract_ai.py` | Sends those sections to Claude with one question per topic and requires the answer in a fixed shape. Saves every answer so a repeat run costs nothing, and logs token use and cost. |
 | `src/extract_regex.py` | The rules-only baseline. No AI: it finds a defined term such as "Termination Fee" or "Outside Date" and takes the nearest dollar amount or date. Covers price per share, both termination fees and the outside date. |
 | `src/verify.py` | Checks each quote against the agreement text without using AI, and downgrades answers that fail. |
+| `evaluate.py` | Compares the tool's answers with `data/gold.csv` and writes `output/eval_report.md`. |
+| `data/review.csv` | Optional. Your verdicts on list and free-text answers that a program cannot score. |
 | `.env.example` | Template for the private settings file `.env`. |
 
 ## Known limits so far

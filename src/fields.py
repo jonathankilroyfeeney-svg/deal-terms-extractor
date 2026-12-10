@@ -53,7 +53,9 @@ TOPICS = {
         },
     },
     "consideration": {
-        "include_ids": [],
+        # The recitals often state the price (always, in the tender offers seen so far),
+        # so the preamble is always sent. Before this, the AI missed Icosavax's $15.00.
+        "include_ids": ["Preamble"],
         "heading_keywords": [r"conversion of (?:shares|securities)", r"consideration", r"\boffer\b"],
         "text_keywords": [
             r"merger consideration", r"offer price", r"per share", r"scheme consideration",
